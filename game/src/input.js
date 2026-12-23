@@ -1,7 +1,7 @@
 // Keyboard + mouse + touch input. Held keys for driving, one-shot flags
 // for actions, and pointer zones so the game also plays on a touchscreen.
 export const keys = { left: false, right: false, up: false, down: false, drift: false };
-export const pressed = { item: false, pause: false, mute: false, restart: false, confirm: false };
+export const pressed = { item: false, pause: false, mute: false, restart: false, confirm: false, track: -1 };
 export const pointer = { x: 0, y: 0, down: false, clicked: false, steer: 0 };
 
 const KEYMAP = {
@@ -19,6 +19,8 @@ export function initInput(canvas, view) {
     if (e.code === 'KeyM') pressed.mute = true;
     if (e.code === 'KeyR') pressed.restart = true;
     if (e.code === 'Enter') pressed.confirm = true;
+    const digit = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (digit >= 0) pressed.track = digit;
   });
   window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
 
@@ -42,6 +44,7 @@ export function initInput(canvas, view) {
 
 export function clearPressed() {
   pressed.item = pressed.pause = pressed.mute = pressed.restart = pressed.confirm = false;
+  pressed.track = -1;
   pointer.clicked = false;
 }
 

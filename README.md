@@ -1,28 +1,35 @@
-# Turbo Tumble — Coral Coast Kart Grand Prix
+# Turbo Tumble: 12 Racers, 4 Tracks, 8 Items — Drift-Boost Sunset Cup Kart GP
 
 [![make.fun · best-kart-racer-game-20261222-1600](https://make.fun/badge/best-kart-racer-game-20261222-1600.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
 [![rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/KyoruuR/kart-racer-makefun-1223/rank.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
 [![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/KyoruuR/kart-racer-makefun-1223/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600?utm_source=github&utm_medium=readme&utm_campaign=best-kart-racer-game-20261222-1600)
 
 A complete kart racer built for the [make.fun](https://make.fun) bounty
-"Make the best kart racer game". Sunset over Coral Coast, eight karts on the
-grid, three laps — and one sneaky dirt shortcut through the hairpin.
+"Make the best kart racer game". Twelve karts, four circuits, eight items,
+one Sunset Cup — drift to charge a boost while the pack behind you is armed.
 
-## The race
+## The cup
 
-- **8 racers, 3 laps** on a pseudo-3D coastal circuit: start straight past
-  the grandstand, beach sweep, lighthouse climb, cliff-top bend, the hairpin,
-  coral esses and a downhill run home. You start 6th and earn the lead.
+- **12 racers, 4 tracks, 3 laps each**: Coral Coast (sunset beach GP),
+  Mangrove Maze (jungle esses), Volcano Ridge (cliff hairpins) and
+  Moonlit Pier (night boardwalk). Pick a circuit on the title screen
+  (click a card or press 1–4); cup points (15-12-10-8-7-6-5-4-3-2-1-0)
+  carry across all four races to crown a cup champion. You start 8th
+  and earn the lead.
 - **Drift with intent**: hold Shift into a bend, charge the meter through
   white → blue → pink, release for a boost. Clean lines beat bumping.
-- **Items from floating crates**, drawn comeback-style (the further back you
-  are, the spicier the draw): Chili Boost, Bubble Shield, homing Seeker
-  Seed, and a Mud Pie to drop behind you. Leaders drop mud; chasers fire
-  seeds; a shield blocks exactly one hit, and a hit spins you exactly once.
-- **A shortcut worth finding**: the paved cut inside the hairpin is shorter
-  than the bend — signposted, but you still have to commit to it.
-- Rocket start off the line, lap/best-lap timing, live position, a minimap
-  with every racer on it, results table, pause and restart.
+- **8 items from floating crates** (five rows of four per lap), drawn
+  comeback-style — the further back you are, the spicier the draw:
+  Chili Boost, Bubble Shield, homing Seeker Seed, Mud Pie, Seed Trio
+  (three seekers, three targets), Storm Surge (slows every kart ahead),
+  Magnet Pull (drags you up to the kart ahead) and Ghost Pepper (phase
+  through rivals at full speed). Leaders drop mud; chasers fire seeds;
+  a shield blocks exactly one hit, and a hit spins you exactly once.
+- **A shortcut on every track**: the paved cut inside the big bend is
+  shorter than the bend — signposted, but you still have to commit.
+- Rocket start, live 12-racer standings panel with gaps, lap/best-lap
+  timing, minimap with every racer, big FINAL LAP banner, always-on
+  drift/boost meter, cup results table, pause and restart.
 - All art is drawn in code and all sound is WebAudio synth — no image or
   audio files, no network, no build step.
 
@@ -30,6 +37,7 @@ grid, three laps — and one sneaky dirt shortcut through the hairpin.
 
 | Key | Action |
 | --- | --- |
+| 1–4 | Pick circuit (title screen) |
 | W / ↑ | Accelerate (hold through the countdown for a rocket start) |
 | S / ↓ | Brake |
 | A D / ← → | Steer |
@@ -39,8 +47,8 @@ grid, three laps — and one sneaky dirt shortcut through the hairpin.
 | M | Sound on/off |
 | R | Restart race |
 
-Mouse and touch work too: click START RACE, hold the left/right of the
-screen to steer, tap the item slot to fire.
+Mouse and touch work too: click a circuit card and START CUP RACE, hold
+the left/right of the screen to steer, tap the item slot to fire.
 
 ## Run it
 
@@ -55,13 +63,13 @@ vendored library (`MAKEFUN_OUTPUT_DIR=out node main.ts` locally).
 
 ## Layout
 
-- `game/src/config.js` — tuning, palette, racers, items
-- `game/src/track.js` — the Coral Coast circuit, scenery, crates, shortcut
-- `game/src/race.js` — player physics, drift/boost, AI rivals, items, laps
-- `game/src/render.js` — pseudo-3D road, vector karts/scenery, HUD, screens
+- `game/src/config.js` — tuning, palette, 12 racers, 8 items, cup points
+- `game/src/track.js` — the 4 Sunset Cup circuits, scenery, crates, shortcuts
+- `game/src/race.js` — player physics, drift/boost, AI rivals, items, cup points
+- `game/src/render.js` — pseudo-3D road, vector karts/scenery, standings HUD, screens
 - `game/src/audio.js` — synthesized engine, effects and music
 - `game/src/input.js` — keyboard, mouse and touch
 - `game/src/shots.js` — deterministic `?shot=` screenshot scenes
-- `game/src/main.js` — title → countdown → race → results state machine
+- `game/src/main.js` — title → countdown → race → cup results state machine
 
 MIT licensed.

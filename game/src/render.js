@@ -1,14 +1,16 @@
-// Rendering: pseudo-3D sunset coast road, vector karts and scenery,
-// HUD with lap/position/item/minimap, title and results screens.
-import { VIEW, SEG_LEN, ROAD_W, CAM_H, CAM_DEPTH, DRAW_DIST, PLAYER_Z, PALETTE, RACERS, ITEMS, TOTAL_LAPS, CONTROLS } from './config.js';
-import { findSegment, wrapZ } from './track.js';
-import { standings, formatTime } from './race.js';
+// Rendering: pseudo-3D road across 4 circuits, vector karts and
+// scenery, HUD with live 12-racer standings, banner, drift/boost meter,
+// item slot and minimap, plus title (circuit picker) and cup results.
+import { VIEW, SEG_LEN, ROAD_W, CAM_H, CAM_DEPTH, DRAW_DIST, PLAYER_Z, PALETTE, RACERS, ITEMS, ITEM_KEYS, TOTAL_LAPS, CONTROLS, CUP_POINTS } from './config.js';
+import { findSegment, wrapZ, CIRCUITS, CUP_NAME } from './track.js';
+import { standings, cupStandings, formatTime } from './race.js';
 
 export const BUTTONS = {
-  start: { x: 490, y: 470, w: 300, h: 68, label: 'START RACE' },
-  again: { x: 400, y: 596, w: 220, h: 54, label: 'RACE AGAIN' },
-  title: { x: 660, y: 596, w: 220, h: 54, label: 'TITLE' },
-  item: { x: 36, y: 576, w: 118, h: 118 },
+  start: { x: 490, y: 512, w: 300, h: 62, label: 'START CUP RACE' },
+  again: { x: 372, y: 636, w: 252, h: 54, label: 'NEXT TRACK' },
+  title: { x: 656, y: 636, w: 252, h: 54, label: 'TITLE' },
+  item: { x: 24, y: 552, w: 132, h: 132 },
+  trackCards: [0, 1, 2, 3].map((i) => ({ x: 140 + i * 262, y: 368, w: 244, h: 118 })),
 };
 
 let skyOffset = 0, hillOffset = 0;
@@ -163,6 +165,26 @@ function drawSprite(ctx, kind, x, y, unit, time) {
     }
     ctx.fillStyle = '#e63946';
     ctx.beginPath(); ctx.moveTo(-2300 * s, -1500 * s); ctx.lineTo(0, -2250 * s); ctx.lineTo(2300 * s, -1500 * s); ctx.closePath(); ctx.fill();
+  } else if (kind === 'pine') {
+    ctx.fillStyle = '#5a3a17'; ctx.fillRect(-90 * s, -700 * s, 180 * s, 700 * s);
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i % 2 ? '#176332' : '#1e7a3c';
+      const w0 = (1050 - i * 260) * s, y0 = (-620 - i * 620) * s;
+      ctx.beginPath(); ctx.moveTo(-w0, y0); ctx.lineTo(0, y0 - 980 * s); ctx.lineTo(w0, y0); ctx.closePath(); ctx.fill();
+    }
+  } else if (kind === 'torch' || kind === 'lantern') {
+    const glow = kind === 'torch' ? '#ff9a3d' : '#ffd93d';
+    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(-70 * s, -1500 * s, 140 * s, 1500 * s);
+    ctx.fillStyle = 'rgba(255,180,60,0.22)';
+    ctx.beginPath(); ctx.arc(0, -1650 * s, 520 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.ellipse(0, -1680 * s, 190 * s, 300 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath(); ctx.ellipse(0, -1620 * s, 95 * s, 170 * s, 0, 0, Math.PI * 2); ctx.fill();
+    if (kind === 'lantern') {
+      ctx.strokeStyle = '#1b1035'; ctx.lineWidth = Math.max(2, 55 * s);
+      roundRect(ctx, -230 * s, -1980 * s, 460 * s, 620 * s, 70 * s); ctx.stroke();
+    }
   } else if (kind === 'balloon') {
     const bob = Math.sin(time * 0.9 + x) * 160 * s;
     ctx.translate(0, -3300 * s + bob);
@@ -185,6 +207,7 @@ function drawSprite(ctx, kind, x, y, unit, time) {
 export function drawKart(ctx, cx, baseY, w, racer, opts = {}) {
   const h = w * 0.8, steer = opts.steer || 0;
   ctx.save(); ctx.translate(cx, baseY);
+  if (opts.ghost) ctx.globalAlpha = 0.55;
   if (opts.spinAngle) ctx.rotate(opts.spinAngle);
   ctx.rotate(steer * 0.045);
   // Shadow
@@ -304,6 +327,53 @@ export function drawItemIcon(ctx, item, x, y, size) {
     for (const [dx, dy] of [[-26, 26], [24, 30], [34, 8], [-36, 4]]) {
       ctx.beginPath(); ctx.arc(dx * s, dy * s, 6 * s, 0, Math.PI * 2); ctx.fill();
     }
+  } else if (item === 'trio') {
+    for (const [dx, dy, sc] of [[-26, 14, 0.72], [26, 14, 0.72], [0, -16, 0.9]]) {
+      ctx.save(); ctx.translate(dx * s, dy * s); ctx.scale(sc, sc);
+      ctx.fillStyle = '#80b918';
+      ctx.beginPath(); ctx.ellipse(0, 6 * s, 30 * s, 38 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#386641';
+      ctx.beginPath(); ctx.moveTo(0, -30 * s);
+      ctx.quadraticCurveTo(-34 * s, -52 * s, -40 * s, -24 * s);
+      ctx.quadraticCurveTo(-16 * s, -18 * s, 0, -30 * s);
+      ctx.quadraticCurveTo(16 * s, -18 * s, 40 * s, -24 * s);
+      ctx.quadraticCurveTo(34 * s, -52 * s, 0, -30 * s); ctx.fill();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.beginPath(); ctx.arc(-10 * s, 2 * s, 4.5 * s, 0, Math.PI * 2); ctx.arc(10 * s, 2 * s, 4.5 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  } else if (item === 'storm') {
+    ctx.fillStyle = '#5c4a8a';
+    for (const [dx, dy, r] of [[-22, -14, 24], [4, -26, 30], [28, -12, 22], [2, -6, 28]]) {
+      ctx.beginPath(); ctx.arc(dx * s, dy * s, r * s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#ffd93d';
+    ctx.beginPath();
+    ctx.moveTo(6 * s, -2 * s); ctx.lineTo(-16 * s, 34 * s); ctx.lineTo(-2 * s, 34 * s);
+    ctx.lineTo(-10 * s, 58 * s); ctx.lineTo(22 * s, 18 * s); ctx.lineTo(8 * s, 18 * s);
+    ctx.closePath(); ctx.fill();
+  } else if (item === 'magnet') {
+    ctx.lineWidth = 22 * s; ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#e63946';
+    ctx.beginPath(); ctx.arc(0, -4 * s, 30 * s, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-30 * s, -4 * s); ctx.lineTo(-30 * s, 34 * s);
+    ctx.moveTo(30 * s, -4 * s); ctx.lineTo(30 * s, 34 * s); ctx.stroke();
+    ctx.fillStyle = '#f8f4ec';
+    ctx.fillRect(-41 * s, 22 * s, 22 * s, 20 * s);
+    ctx.fillRect(19 * s, 22 * s, 22 * s, 20 * s);
+  } else if (item === 'ghost') {
+    ctx.fillStyle = 'rgba(241,250,140,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(-34 * s, 44 * s); ctx.lineTo(-34 * s, -8 * s);
+    ctx.quadraticCurveTo(-34 * s, -46 * s, 0, -46 * s);
+    ctx.quadraticCurveTo(34 * s, -46 * s, 34 * s, -8 * s);
+    ctx.lineTo(34 * s, 44 * s); ctx.lineTo(20 * s, 30 * s); ctx.lineTo(7 * s, 44 * s);
+    ctx.lineTo(-7 * s, 30 * s); ctx.lineTo(-20 * s, 44 * s); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e63946';
+    ctx.beginPath(); ctx.ellipse(0, -50 * s, 16 * s, 8 * s, -0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.ink;
+    ctx.beginPath(); ctx.arc(-12 * s, -14 * s, 5 * s, 0, Math.PI * 2); ctx.arc(12 * s, -14 * s, 5 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 4 * s, 7 * s, 10 * s, 0, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -419,7 +489,7 @@ export function renderWorld(ctx, state, dt) {
       drawSprite(ctx, spr.kind, seg.p1.screen.x + spr.offset * seg.p1.screen.w,
         seg.p1.screen.y, unit * spr.size, state.time);
     }
-    if (seg.index === 0) drawGantry(ctx, seg);
+    if (seg.index === 0) drawGantry(ctx, seg, state.track.name);
     for (const crate of seg.crates) {
       if (crate.taken > 0) continue;
       const cx = seg.p1.screen.x + crate.x * seg.p1.screen.w;
@@ -446,6 +516,7 @@ export function renderWorld(ctx, state, dt) {
         number: t.r.i + 1, steer: clamp((t.r.lane - t.r.x) * 2, -1, 1),
         spinAngle: t.r.spin > 0 ? (1.25 - t.r.spin) * Math.PI * 2 : 0,
       });
+      if (t.r.slowT > 0 && w > 40) drawItemIcon(ctx, 'storm', pos.x, pos.y - w * 1.12, clamp(w * 0.55, 30, 90));
       if (w > 46) text(ctx, RACERS[t.r.i].name, pos.x, pos.y - w * 0.98, clamp(w * 0.17, 11, 24), '#fff8ec');
     } else if (t.kind === 'hazard') {
       const w = clamp(620 * pos.unit, 3, 240);
@@ -465,6 +536,7 @@ export function renderWorld(ctx, state, dt) {
   const bounce = Math.sin(state.time * 22) * (p.speed / 9200) * 2.4;
   drawKart(ctx, VIEW.w / 2 + p.steerVis * 26, VIEW.h - 56 + bounce + shake, 308, RACERS[0], {
     number: 1, steer: p.steerVis, boost: p.boost > 0, shield: p.shield > 0,
+    ghost: p.ghostT > 0,
     spinAngle: p.spin > 0 ? (1.25 - p.spin) * Math.PI * 2 : 0,
   });
   // Speed lines while boosting.
@@ -507,7 +579,7 @@ function drawCrate(ctx, cx, cy, size, time) {
   ctx.restore();
 }
 
-function drawGantry(ctx, seg) {
+function drawGantry(ctx, seg, circuitName = 'CORAL COAST') {
   const { p1 } = seg, w = p1.screen.w;
   if (w < 26) return;
   const topY = p1.screen.y - w * 1.05, postW = Math.max(4, w * 0.09);
@@ -517,7 +589,7 @@ function drawGantry(ctx, seg) {
   ctx.fillStyle = '#2a1a5e';
   roundRect(ctx, p1.screen.x - w * 1.24, topY - w * 0.3, w * 2.48, w * 0.34, w * 0.05); ctx.fill();
   ctx.strokeStyle = '#ffd93d'; ctx.lineWidth = Math.max(2, w * 0.03); ctx.stroke();
-  if (w > 60) text(ctx, 'CORAL COAST GP', p1.screen.x, topY - w * 0.13, w * 0.21, '#ffd93d');
+  if (w > 60) text(ctx, `${circuitName} GP`, p1.screen.x, topY - w * 0.13, w * 0.19, '#ffd93d');
   for (let i = 0; i < 12; i++) {
     ctx.fillStyle = i % 2 ? '#f8f4ec' : '#191922';
     ctx.fillRect(p1.screen.x - w * 1.24 + (i * w * 2.48) / 12, topY + w * 0.04, (w * 2.48) / 12, w * 0.09);
@@ -531,60 +603,125 @@ function panel(ctx, x, y, w, h, alpha = 0.55) {
   ctx.strokeStyle = 'rgba(255,248,236,0.35)'; ctx.lineWidth = 2; ctx.stroke();
 }
 
+// Live standings for all 12 racers: place, colour, name, gap to leader.
+function drawStandingsPanel(ctx, state) {
+  const order = standings(state);
+  const leaderDist = order[0].dist;
+  const x = 24, y = 128, w = 212, rowH = 27;
+  panel(ctx, x, y, w, 34 + order.length * rowH + 8, 0.62);
+  text(ctx, 'STANDINGS', x + 16, y + 18, 19, '#ffd93d', 'left', 900);
+  text(ctx, 'LIVE', x + w - 14, y + 18, 15, '#ff5d8f', 'right', 900);
+  order.forEach((s, idx) => {
+    const ry = y + 34 + idx * rowH + rowH / 2;
+    const r = RACERS[s.i];
+    if (s.i === 0) {
+      ctx.fillStyle = 'rgba(255,201,60,0.30)';
+      roundRect(ctx, x + 6, ry - rowH / 2 + 2, w - 12, rowH - 3, 7); ctx.fill();
+    }
+    text(ctx, `${idx + 1}`, x + 26, ry, 19, idx === 0 ? '#ffd93d' : '#fff8ec', 'right', 900);
+    ctx.fillStyle = r.body;
+    ctx.beginPath(); ctx.arc(x + 46, ry, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff8ec'; ctx.lineWidth = 1.6; ctx.stroke();
+    text(ctx, r.name, x + 62, ry, 18, s.i === 0 ? '#ffd93d' : '#fff8ec', 'left', 900);
+    const gap = s.finished && idx > 0
+      ? `+${(s.finishTime - order[0].finishTime).toFixed(1)}`
+      : idx === 0 ? 'LEADER' : `+${((leaderDist - s.dist) / 8200).toFixed(1)}s`;
+    text(ctx, gap, x + w - 14, ry, 16, '#8be9d8', 'right', 800);
+  });
+}
+
+// Big centre banner for FINAL LAP / ROCKET START / item calls, with
+// chequered edges so it reads even shrunk to a thumbnail.
+function drawBanner(ctx, message, messageT) {
+  const scale = 1 + Math.max(0, messageT - 1.9) * 0.55;
+  const w = Math.min(880, 240 + message.length * 34) * scale;
+  const h = 86 * scale, x = VIEW.w / 2 - w / 2, y = 196;
+  ctx.fillStyle = 'rgba(27,16,53,0.78)';
+  roundRect(ctx, x, y, w, h, 18); ctx.fill();
+  ctx.strokeStyle = '#ffd93d'; ctx.lineWidth = 4; ctx.stroke();
+  for (const edgeX of [x + 10, x + w - 34]) {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+      ctx.fillStyle = (r + c) % 2 ? '#f8f4ec' : '#191922';
+      ctx.fillRect(edgeX + c * 12, y + 12 + r * ((h - 24) / 3), 12, (h - 24) / 3);
+    }
+  }
+  text(ctx, message, VIEW.w / 2, y + h / 2 + 2, Math.round(52 * scale), '#ffd93d');
+}
+
+// Always-on drift/boost meter with tier ticks, bottom right.
+function drawDriftBoostMeter(ctx, state) {
+  const p = state.player;
+  const x = VIEW.w - 348, y = VIEW.h - 168, w = 324, h = 44;
+  panel(ctx, x, y, w, h, 0.62);
+  const boosting = p.boost > 0;
+  const frac = boosting ? clamp(p.boost / 2.6, 0, 1) : clamp(p.driftCharge / 1.5, 0, 1);
+  const label = boosting ? 'BOOST!' : p.drifting ? 'DRIFT!' : 'DRIFT / BOOST';
+  text(ctx, label, x + 16, y + h / 2, 19, boosting ? '#ffd93d' : '#fff8ec', 'left', 900);
+  const barX = x + 158, barW = w - 174;
+  ctx.fillStyle = 'rgba(255,248,236,0.18)';
+  roundRect(ctx, barX, y + 12, barW, 20, 10); ctx.fill();
+  if (frac > 0.01) {
+    ctx.fillStyle = boosting ? '#ffb703' : frac >= 1 ? '#ff5d8f' : frac > 0.37 ? '#4cc9f0' : '#8be9d8';
+    roundRect(ctx, barX, y + 12, Math.max(14, barW * frac), 20, 10); ctx.fill();
+  }
+  ctx.fillStyle = '#fff8ec';
+  for (const tick of [0.37, 1]) ctx.fillRect(barX + barW * tick - 2, y + 8, 4, 28);
+}
+
 export function renderHUD(ctx, state) {
   const p = state.player;
   // Lap + times, top left
-  panel(ctx, 24, 20, 252, 104);
-  text(ctx, `LAP ${Math.min(p.lap, TOTAL_LAPS)} / ${TOTAL_LAPS}`, 48, 52, 40, '#ffd93d', 'left');
-  text(ctx, `TIME ${formatTime(state.time)}`, 48, 90, 24, '#fff8ec', 'left', 700);
-  if (p.bestLap) text(ctx, `BEST ${formatTime(p.bestLap)}`, 48, 114, 20, '#8be9d8', 'left', 700);
+  panel(ctx, 24, 16, 240, 100, 0.62);
+  text(ctx, `LAP ${Math.min(p.lap, TOTAL_LAPS)} / ${TOTAL_LAPS}`, 44, 40, 38, '#ffd93d', 'left');
+  text(ctx, `TIME ${formatTime(state.time)}`, 44, 70, 22, '#fff8ec', 'left', 800);
+  if (p.bestLap) text(ctx, `BEST ${formatTime(p.bestLap)}`, 44, 95, 19, '#8be9d8', 'left', 800);
+  drawStandingsPanel(ctx, state);
   // Position, top right — the number that matters
-  panel(ctx, VIEW.w - 216, 20, 192, 104);
+  panel(ctx, VIEW.w - 216, 16, 192, 100, 0.62);
   const suffix = ['st', 'nd', 'rd'][state.position - 1] || 'th';
-  text(ctx, `${state.position}${suffix}`, VIEW.w - 120, 62, 62, state.position === 1 ? '#ffd93d' : '#fff8ec');
-  text(ctx, 'OF 8 RACERS', VIEW.w - 120, 106, 19, '#ffb3c6', 'center', 700);
+  text(ctx, `${state.position}${suffix}`, VIEW.w - 120, 56, 62, state.position === 1 ? '#ffd93d' : '#fff8ec');
+  text(ctx, 'OF 12 RACERS', VIEW.w - 120, 98, 19, '#ffb3c6', 'center', 800);
   drawMinimap(ctx, state);
+  // Circuit / cup chip under the minimap
+  const chip = `${state.track.name} · ${CUP_NAME} ${state.cup.round}/4 · 8 ITEMS`;
+  panel(ctx, VIEW.w / 2 - 252, 158, 504, 34, 0.55);
+  text(ctx, chip, VIEW.w / 2, 176, 20, '#8be9d8', 'center', 900);
   // Item slot, bottom left (also a click/tap target)
   const b = BUTTONS.item;
-  panel(ctx, b.x, b.y, b.w, b.h, 0.62);
+  panel(ctx, b.x, b.y, b.w, b.h, 0.68);
   if (p.roulette > 0) {
-    const cycle = ['chili', 'bubble', 'seed', 'mud'][Math.floor(state.time * 12) % 4];
-    drawItemIcon(ctx, cycle, b.x + b.w / 2, b.y + 52, 76);
-    text(ctx, '...', b.x + b.w / 2, b.y + 98, 22, '#ffd93d');
+    const cycle = ITEM_KEYS[Math.floor(state.time * 12) % ITEM_KEYS.length];
+    drawItemIcon(ctx, cycle, b.x + b.w / 2, b.y + 54, 84);
+    text(ctx, 'ITEM...', b.x + b.w / 2, b.y + 108, 20, '#ffd93d');
   } else if (p.item) {
-    drawItemIcon(ctx, p.item, b.x + b.w / 2, b.y + 50, 80);
-    text(ctx, ITEMS[p.item].label, b.x + b.w / 2, b.y + 98, 17, ITEMS[p.item].color === '#9c6a39' ? '#e8b06a' : ITEMS[p.item].color);
+    drawItemIcon(ctx, p.item, b.x + b.w / 2, b.y + 52, 88);
+    text(ctx, ITEMS[p.item].label, b.x + b.w / 2, b.y + 108, 19, ITEMS[p.item].color);
   } else {
-    text(ctx, 'ITEM', b.x + b.w / 2, b.y + 44, 24, 'rgba(255,248,236,0.45)');
-    text(ctx, 'grab a crate!', b.x + b.w / 2, b.y + 76, 18, 'rgba(255,248,236,0.6)', 'center', 700);
+    text(ctx, 'ITEM', b.x + b.w / 2, b.y + 46, 26, 'rgba(255,248,236,0.5)');
+    text(ctx, 'grab a crate!', b.x + b.w / 2, b.y + 82, 19, 'rgba(255,248,236,0.65)', 'center', 800);
   }
-  text(ctx, 'SPACE', b.x + b.w / 2, b.y + b.h + 16, 16, 'rgba(255,248,236,0.75)', 'center', 700);
-  // Speed + drift meter, bottom right
+  text(ctx, 'SPACE = USE', b.x + b.w / 2, b.y + b.h + 15, 16, 'rgba(255,248,236,0.85)', 'center', 800);
+  // Active-effect tags above the item slot
+  const tags = [];
+  if (p.shield > 0) tags.push(['SHIELD UP', '#4cc9f0']);
+  if (p.ghostT > 0) tags.push(['GHOST!', '#f1fa8c']);
+  if (p.magnetT > 0) tags.push(['MAGNET!', '#00c2d1']);
+  tags.forEach(([label, color], i) => text(ctx, label, 90, 522 - i * 28, 22, color));
+  // Speed, bottom right, above the drift/boost meter
   const kmh = Math.round((p.speed / 9200) * 148);
-  text(ctx, `${kmh}`, VIEW.w - 150, VIEW.h - 74, 74, p.boost > 0 ? '#ffd93d' : '#fff8ec', 'right');
-  text(ctx, 'km/h', VIEW.w - 44, VIEW.h - 52, 24, '#ffb3c6', 'right', 700);
-  if (p.drifting || p.driftCharge > 0) {
-    const frac = clamp(p.driftCharge / 1.5, 0, 1);
-    panel(ctx, VIEW.w - 316, VIEW.h - 138, 272, 30, 0.6);
-    ctx.fillStyle = frac >= 1 ? '#ff5d8f' : frac > 0.37 ? '#4cc9f0' : '#8be9d8';
-    roundRect(ctx, VIEW.w - 308, VIEW.h - 131, 256 * frac, 16, 8); ctx.fill();
-    text(ctx, 'DRIFT', VIEW.w - 180, VIEW.h - 158, 19, '#fff8ec', 'center', 800);
-  }
-  if (p.boost > 0) text(ctx, 'BOOST!', VIEW.w - 180, VIEW.h - 176, 30, '#ffd93d');
-  if (p.shield > 0) text(ctx, 'SHIELD UP', 95, 152, 22, '#4cc9f0');
-  if (p.inShortcut) text(ctx, 'SHORTCUT!', VIEW.w / 2, 172, 32, '#80b918');
-  if (state.messageT > 0 && state.message) {
-    const scale = 1 + Math.max(0, state.messageT - 1.9) * 0.9;
-    text(ctx, state.message, VIEW.w / 2, 224, Math.round(56 * scale), '#ffd93d');
-  }
+  text(ctx, `${kmh}`, VIEW.w - 132, VIEW.h - 76, 76, p.boost > 0 ? '#ffd93d' : '#fff8ec', 'right');
+  text(ctx, 'km/h', VIEW.w - 36, VIEW.h - 52, 25, '#ffb3c6', 'right', 800);
+  drawDriftBoostMeter(ctx, state);
+  if (p.inShortcut && state.messageT <= 0) text(ctx, 'SHORTCUT!', VIEW.w / 2, 322, 34, '#80b918');
+  if (state.messageT > 0 && state.message) drawBanner(ctx, state.message, state.messageT);
 }
 
 function drawMinimap(ctx, state) {
-  const x = VIEW.w / 2 - 105, y = 16, w = 210, h = 128;
-  panel(ctx, x, y, w, h, 0.5);
+  const x = VIEW.w / 2 - 130, y = 14, w = 260, h = 136;
+  panel(ctx, x, y, w, h, 0.55);
   const pts = state.track.mapPoints;
-  const px = (pt) => x + 18 + pt.x * (w - 36), py = (pt) => y + 14 + pt.y * (h - 28);
-  ctx.strokeStyle = 'rgba(255,248,236,0.85)'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+  const px = (pt) => x + 20 + pt.x * (w - 40), py = (pt) => y + 14 + pt.y * (h - 28);
+  ctx.strokeStyle = 'rgba(255,248,236,0.9)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
   ctx.beginPath();
   pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(px(pt), py(pt)) : ctx.lineTo(px(pt), py(pt))));
   ctx.closePath(); ctx.stroke();
@@ -593,77 +730,111 @@ function drawMinimap(ctx, state) {
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px(pts[idx]), py(pts[idx]), r, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#1b1035'; ctx.lineWidth = 1.6; ctx.stroke();
   };
-  for (const r of state.rivals) dot(r.dist, RACERS[r.i].body, 5);
-  dot(state.player.dist, '#ffd93d', 7.5);
+  for (const r of state.rivals) dot(r.dist, RACERS[r.i].body, 5.5);
+  dot(state.player.dist, '#ffd93d', 8.5);
 }
 
 // ---------- screens ----------
-function drawButton(ctx, b, hover) {
+function drawButton(ctx, b, hover, label = b.label) {
   ctx.fillStyle = hover ? '#ffb703' : '#e63946';
   roundRect(ctx, b.x, b.y, b.w, b.h, 18); ctx.fill();
   ctx.strokeStyle = '#fff8ec'; ctx.lineWidth = 3.5; ctx.stroke();
-  text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, 30, '#fff8ec');
+  text(ctx, label, b.x + b.w / 2, b.y + b.h / 2 + 2, label.length > 15 ? 20 : 27, '#fff8ec');
 }
 
-export function renderTitle(ctx, state, pointer) {
+export function renderTitle(ctx, state, pointer, selected = 0) {
+  // Dim the attract cruise so the menu reads cleanly over it.
+  ctx.fillStyle = 'rgba(27,16,53,0.42)'; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
   // Logo over the live coast scene.
-  text(ctx, 'TURBO', VIEW.w / 2, 108, 104, '#ffd93d');
-  text(ctx, 'TUMBLE', VIEW.w / 2, 206, 104, '#ff5d8f');
-  text(ctx, 'CORAL COAST KART GRAND PRIX', VIEW.w / 2, 272, 34, '#fff8ec');
-  text(ctx, '3 laps · 8 racers · items, drifts and one sneaky shortcut', VIEW.w / 2, 312, 25, '#8be9d8', 'center', 700);
-  // Racer lineup cards
+  text(ctx, 'TURBO TUMBLE', VIEW.w / 2, 84, 92, '#ffd93d');
+  text(ctx, '12 RACERS · 4 TRACKS · 8 ITEMS · 1 SUNSET CUP', VIEW.w / 2, 150, 34, '#fff8ec');
+  text(ctx, 'Drift to charge a boost — the pack behind you is armed', VIEW.w / 2, 192, 25, '#8be9d8', 'center', 800);
+  // Racer lineup: all twelve karts
   RACERS.forEach((r, i) => {
-    const cx = 238 + i * 115, cy = 408;
-    panel(ctx, cx - 52, cy - 58, 104, 116, 0.5);
-    drawKart(ctx, cx, cy + 34, 88, r, { number: i + 1 });
-    text(ctx, r.name, cx, cy + 48, 19, i === 0 ? '#ffd93d' : '#fff8ec');
+    const cx = 118 + i * 96, cy = 282;
+    panel(ctx, cx - 44, cy - 52, 88, 104, 0.78);
+    drawKart(ctx, cx, cy + 28, 74, r, { number: i + 1 });
+    text(ctx, r.name, cx, cy + 42, 17, i === 0 ? '#ffd93d' : '#fff8ec');
+  });
+  // Circuit picker cards (click, or keys 1-4)
+  CIRCUITS.forEach((circuit, i) => {
+    const card = BUTTONS.trackCards[i];
+    const active = i === selected;
+    panel(ctx, card.x, card.y, card.w, card.h, active ? 0.92 : 0.8);
+    if (active) {
+      ctx.strokeStyle = '#ffd93d'; ctx.lineWidth = 4;
+      roundRect(ctx, card.x, card.y, card.w, card.h, 16); ctx.stroke();
+    }
+    text(ctx, `${i + 1}. ${circuit.name}`, card.x + card.w / 2, card.y + 30, 24, active ? '#ffd93d' : '#fff8ec');
+    text(ctx, circuit.tag, card.x + card.w / 2, card.y + 62, 16, '#8be9d8', 'center', 800);
+    text(ctx, '3 laps · shortcut inside', card.x + card.w / 2, card.y + 90, 16, 'rgba(255,248,236,0.8)', 'center', 800);
   });
   const b = BUTTONS.start;
   drawButton(ctx, b, pointer.x >= b.x && pointer.x <= b.x + b.w && pointer.y >= b.y && pointer.y <= b.y + b.h);
-  text(ctx, 'or press ENTER', VIEW.w / 2, b.y + b.h + 26, 20, 'rgba(255,248,236,0.85)', 'center', 700);
-  // Controls strip
-  panel(ctx, 190, 612, 900, 84, 0.55);
-  CONTROLS.slice(0, 5).forEach(([k, v], i) => {
-    const cx = 292 + i * 178;
-    text(ctx, k, cx, 640, 22, '#ffd93d');
-    text(ctx, v.split(',')[0], cx, 670, 17, '#fff8ec', 'center', 700);
+  text(ctx, 'or press ENTER — cup points carry across all 4 tracks', VIEW.w / 2, b.y + b.h + 24, 20, 'rgba(255,248,236,0.9)', 'center', 800);
+  // Item strip: every item in the game, named
+  panel(ctx, 24, 612, VIEW.w - 48, 98, 0.72);
+  ITEM_KEYS.forEach((key, i) => {
+    const cx = 118 + i * 150;
+    drawItemIcon(ctx, key, cx, 656, 52);
+    text(ctx, ITEMS[key].label, cx, 694, 14, ITEMS[key].color, 'center', 900);
   });
 }
 
 export function renderCountdown(ctx, n) {
   const label = n > 0 ? String(Math.ceil(n)) : 'GO!';
   ctx.fillStyle = 'rgba(27,16,53,0.16)'; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
-  text(ctx, label, VIEW.w / 2, 272, n > 0 ? 140 : 150, n > 0 ? '#fff8ec' : '#80b918');
-  text(ctx, n > 0 ? 'hold W to rev… release on GO for a rocket start' : '', VIEW.w / 2, 428, 26, '#ffd93d', 'center', 700);
+  text(ctx, label, VIEW.w / 2, 308, n > 0 ? 140 : 150, n > 0 ? '#fff8ec' : '#80b918');
+  text(ctx, n > 0 ? 'hold W to rev… release on GO for a rocket start' : '', VIEW.w / 2, 438, 26, '#ffd93d', 'center', 800);
 }
 
 export function renderResults(ctx, state, pointer) {
   const order = standings(state);
+  const cup = cupStandings(state);
   const myPlace = order.findIndex((s) => s.i === 0) + 1;
+  const cupDone = state.cup.round >= CIRCUITS.length;
+  const champion = cup[0].i === 0;
   ctx.fillStyle = 'rgba(27,16,53,0.45)'; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
-  panel(ctx, 340, 52, 600, 524, 0.82);
-  text(ctx, myPlace === 1 ? '🏆 YOU WIN!' : 'FINISH!', VIEW.w / 2, 104, 58, '#ffd93d');
-  text(ctx, myPlace === 1 ? 'Coral Coast champion — what a race!' : `You crossed the line ${myPlace}${['st', 'nd', 'rd'][myPlace - 1] || 'th'} of 8`, VIEW.w / 2, 150, 25, '#fff8ec', 'center', 700);
+  panel(ctx, 300, 30, 680, 592, 0.86);
+  const headline = cupDone && champion ? '🏆 CUP CHAMPION!'
+    : myPlace === 1 ? '🏆 YOU WIN!' : 'FINISH!';
+  text(ctx, headline, VIEW.w / 2, 76, 54, '#ffd93d');
+  const sub = cupDone
+    ? `${CUP_NAME} final standings after 4 tracks`
+    : `${state.track.name} · ${CUP_NAME} race ${state.cup.round} of 4 · you ${myPlace}${['st', 'nd', 'rd'][myPlace - 1] || 'th'} of 12`;
+  text(ctx, sub, VIEW.w / 2, 118, 23, '#fff8ec', 'center', 800);
+  text(ctx, 'RACE', 452, 150, 17, '#8be9d8', 'left', 900);
+  text(ctx, 'TIME', 700, 150, 17, '#8be9d8', 'right', 900);
+  text(ctx, 'CUP PTS', 872, 150, 17, '#ffd93d', 'right', 900);
   order.forEach((s, idx) => {
-    const y = 202 + idx * 44, r = RACERS[s.i];
-    if (s.i === 0) { ctx.fillStyle = 'rgba(255,201,60,0.22)'; roundRect(ctx, 376, y - 20, 528, 40, 10); ctx.fill(); }
-    text(ctx, `${idx + 1}.`, 420, y, 27, idx === 0 ? '#ffd93d' : '#fff8ec', 'right');
-    ctx.fillStyle = r.body; ctx.beginPath(); ctx.arc(452, y, 13, 0, Math.PI * 2); ctx.fill();
+    const y = 180 + idx * 34, r = RACERS[s.i];
+    if (s.i === 0) { ctx.fillStyle = 'rgba(255,201,60,0.22)'; roundRect(ctx, 336, y - 16, 608, 32, 9); ctx.fill(); }
+    text(ctx, `${idx + 1}.`, 388, y, 24, idx === 0 ? '#ffd93d' : '#fff8ec', 'right');
+    ctx.fillStyle = r.body; ctx.beginPath(); ctx.arc(418, y, 11, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#fff8ec'; ctx.lineWidth = 2; ctx.stroke();
-    text(ctx, r.name, 480, y, 27, s.i === 0 ? '#ffd93d' : '#fff8ec', 'left');
+    text(ctx, r.name, 442, y, 24, s.i === 0 ? '#ffd93d' : '#fff8ec', 'left');
     const timeStr = s.finished ? formatTime(s.finishTime)
       : `+${Math.max(0, (TOTAL_LAPS * state.track.length - s.dist) / 7600).toFixed(1)}s`;
-    text(ctx, timeStr, 876, y, 25, '#8be9d8', 'right', 700);
+    text(ctx, timeStr, 700, y, 22, '#8be9d8', 'right', 800);
+    text(ctx, `+${CUP_POINTS[idx]} = ${state.cup.points[s.i]}`, 872, y, 22, '#ffd93d', 'right', 900);
   });
-  if (state.player.bestLap) text(ctx, `Your best lap ${formatTime(state.player.bestLap)}`, VIEW.w / 2, 562, 23, '#ffb3c6', 'center', 700);
-  for (const key of ['again', 'title']) {
-    const b = BUTTONS[key];
-    drawButton(ctx, b, pointer.x >= b.x && pointer.x <= b.x + b.w && pointer.y >= b.y && pointer.y <= b.y + b.h);
-  }
+  const foot = state.player.bestLap ? `Your best lap ${formatTime(state.player.bestLap)}` : '';
+  text(ctx, foot, VIEW.w / 2, 600, 22, '#ffb3c6', 'center', 800);
+  const againLabel = cupDone ? 'NEW CUP' : `NEXT: ${CIRCUITS[(state.track.circuitIndex + 1) % CIRCUITS.length].name}`;
+  drawButton(ctx, BUTTONS.again,
+    pointer.x >= BUTTONS.again.x && pointer.x <= BUTTONS.again.x + BUTTONS.again.w
+      && pointer.y >= BUTTONS.again.y && pointer.y <= BUTTONS.again.y + BUTTONS.again.h,
+    againLabel);
+  drawButton(ctx, BUTTONS.title,
+    pointer.x >= BUTTONS.title.x && pointer.x <= BUTTONS.title.x + BUTTONS.title.w
+      && pointer.y >= BUTTONS.title.y && pointer.y <= BUTTONS.title.y + BUTTONS.title.h);
 }
 
 export function renderPause(ctx) {
   ctx.fillStyle = 'rgba(27,16,53,0.55)'; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
   text(ctx, 'PAUSED', VIEW.w / 2, 300, 76, '#ffd93d');
-  text(ctx, 'P to resume · R to restart · M for sound', VIEW.w / 2, 368, 26, '#fff8ec', 'center', 700);
+  text(ctx, 'P to resume · R to restart · M for sound', VIEW.w / 2, 368, 26, '#fff8ec', 'center', 800);
+  CONTROLS.forEach(([k, v], i) => {
+    text(ctx, `${k} — ${v}`, VIEW.w / 2, 420 + i * 30, 21, '#8be9d8', 'center', 800);
+  });
 }
